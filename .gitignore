@@ -1,3 +1,11 @@
 node_modules/
-Music app/
+dist/
+dist-ssr/
+coverage/
+.env
+.env.local
+.env.*.local
+!.env.example
+*.log
 .DS_Store
+Music app/
