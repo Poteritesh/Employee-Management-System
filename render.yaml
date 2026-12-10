@@ -21,7 +21,7 @@ services:
   - type: web
     name: ems-frontend-client
     runtime: static
-    rootDir: client/Client
+    rootDir: client
     buildCommand: npm install && npm run build
     staticPublishPath: dist
     routes:

@@ -8,8 +8,7 @@ A full-stack, role-based Employee & Task Management System built with **React, V
 
 ```text
 Employee-Management-System/
-├── client/
-│   └── Client/                  # React + Vite + Tailwind CSS v4 frontend
+├── client/                      # React + Vite + Tailwind CSS v4 frontend
 │       ├── src/
 │       │   ├── components/      # Reusable UI, Auth, Dashboard, and Task components
 │       │   ├── context/         # AuthProvider (API session) & ToastProvider
@@ -156,7 +155,7 @@ npm run dev
 
 ### 3. Configure & Start Frontend
 ```bash
-cd client/Client
+cd client
 npm install
 cp .env.example .env
 # Leave VITE_API_URL empty in local dev to use Vite's /api proxy to http://localhost:5000
@@ -175,7 +174,7 @@ npm test
 
 **Frontend tests, ESLint, and production build**:
 ```bash
-cd client/Client
+cd client
 npm test
 npm run lint
 npm run build
@@ -221,7 +220,7 @@ npm run build
 ### 2. Deploy Frontend (Render Static Site)
 1. Click **New + -> Static Site** and select the same GitHub repository.
 2. Configure:
-   - **Root Directory**: `client/Client`
+   - **Root Directory**: `client`
    - **Build Command**: `npm install && npm run build`
    - **Publish Directory**: `dist`
 3. Add Environment Variable:
