@@ -382,4 +382,54 @@ describe("Employee Management System API", () => {
     const { res: newLogin } = await loginAgent("emp1@test.com", "NewStrongPassword@456");
     expect(newLogin.status).toBe(200);
   });
+
+  it("returns JWT on admin and employee login and authenticates via Bearer header", async () => {
+    await createSeedUsers();
+
+    // Admin login returns JWT
+    const adminLogin = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "admin@test.com", password: "AdminPassword@123" });
+    expect(adminLogin.status).toBe(200);
+    expect(typeof adminLogin.body.token).toBe("string");
+    expect(adminLogin.body.token.split(".")).toHaveLength(3);
+    expect(adminLogin.body.user.password).toBeUndefined();
+
+    // Employee login returns JWT
+    const empLogin = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "emp1@test.com", password: "EmpPassword@123" });
+    expect(empLogin.status).toBe(200);
+    expect(typeof empLogin.body.token).toBe("string");
+    expect(empLogin.body.token.split(".")).toHaveLength(3);
+
+    // Bearer token accesses protected dashboard APIs without cookies
+    const adminDashRes = await request(app)
+      .get("/api/dashboard/admin")
+      .set("Authorization", `Bearer ${adminLogin.body.token}`);
+    expect(adminDashRes.status).toBe(200);
+    expect(adminDashRes.body.success).toBe(true);
+
+    const empDashRes = await request(app)
+      .get("/api/dashboard/employee")
+      .set("Authorization", `Bearer ${empLogin.body.token}`);
+    expect(empDashRes.status).toBe(200);
+    expect(empDashRes.body.success).toBe(true);
+
+    // Employee Bearer token cannot access admin dashboard
+    const forbiddenAdminDash = await request(app)
+      .get("/api/dashboard/admin")
+      .set("Authorization", `Bearer ${empLogin.body.token}`);
+    expect(forbiddenAdminDash.status).toBe(403);
+
+    // Missing token returns 401
+    const missingTokenRes = await request(app).get("/api/dashboard/admin");
+    expect(missingTokenRes.status).toBe(401);
+
+    // Invalid token returns 401
+    const invalidTokenRes = await request(app)
+      .get("/api/dashboard/admin")
+      .set("Authorization", "Bearer invalid.jwt.token");
+    expect(invalidTokenRes.status).toBe(401);
+  });
 });

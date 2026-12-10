@@ -10,6 +10,7 @@ import TaskList from "../components/TaskList/TaskList";
 import { authService } from "../services/authService";
 import { dashboardService } from "../services/dashboardService";
 import { taskService } from "../services/taskService";
+import { TOKEN_STORAGE_KEY } from "../services/api";
 
 vi.mock("../services/authService", () => ({
   authService: {
@@ -52,12 +53,12 @@ function renderApp(initialRoute = "/login") {
 
 describe("Frontend Application", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    window.sessionStorage.clear();
   });
 
   it("validates login form and displays backend error on failed login", async () => {
     const user = userEvent.setup();
-    authService.getMe.mockRejectedValueOnce(new Error("Unauthorized"));
     authService.login.mockRejectedValueOnce({
       response: { data: { message: "Invalid email or password" } },
     });
@@ -81,6 +82,7 @@ describe("Frontend Application", () => {
   });
 
   it("renders Admin Dashboard for authenticated admin and shows loading/error states", async () => {
+    window.sessionStorage.setItem(TOKEN_STORAGE_KEY, "admin-jwt-token");
     authService.getMe.mockResolvedValueOnce({
       user: {
         _id: "admin-1",
@@ -114,6 +116,7 @@ describe("Frontend Application", () => {
   });
 
   it("renders Employee Dashboard and handles error state when API fails", async () => {
+    window.sessionStorage.setItem(TOKEN_STORAGE_KEY, "emp-jwt-token");
     authService.getMe.mockResolvedValueOnce({
       user: {
         _id: "emp-1",
@@ -242,5 +245,81 @@ describe("Frontend Application", () => {
       expect(taskService.create).toHaveBeenCalledTimes(1);
       expect(onSuccess).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("saves JWT on login, restores session on refresh, clears session on logout, and redirects on expired token", async () => {
+    const user = userEvent.setup();
+
+    // 1. Login saves token in sessionStorage and redirects to dashboard
+    authService.login.mockResolvedValueOnce({
+      token: "fresh-admin-jwt",
+      user: {
+        _id: "admin-1",
+        name: "System Admin",
+        email: "admin@company.com",
+        role: "admin",
+      },
+    });
+    dashboardService.getAdminDashboard.mockResolvedValue({
+      summary: {
+        totalEmployees: 1,
+        activeEmployees: 1,
+        totalTasks: 0,
+        newTasks: 0,
+        activeTasks: 0,
+        completedTasks: 0,
+        failedTasks: 0,
+      },
+      statusBreakdown: { new: 0, active: 0, completed: 0, failed: 0 },
+      priorityBreakdown: { high: 0, medium: 0, low: 0 },
+      recentTasks: [],
+      employeePerformance: [],
+    });
+
+    const firstRender = renderApp("/login");
+    await user.type(screen.getByLabelText(/email address/i), "admin@company.com");
+    await user.type(screen.getByLabelText("Password"), "Admin@12345");
+    await user.click(screen.getByRole("button", { name: /sign in/i }));
+
+    expect(await screen.findByText(/operations dashboard/i)).toBeInTheDocument();
+    expect(window.sessionStorage.getItem(TOKEN_STORAGE_KEY)).toBe("fresh-admin-jwt");
+
+    // 2. Logout clears token and returns to login screen
+    authService.logout.mockResolvedValueOnce({ success: true });
+    await user.click(screen.getByRole("button", { name: /logout/i }));
+    expect(await screen.findByText(/sign in to ems pro/i)).toBeInTheDocument();
+    expect(window.sessionStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull();
+    firstRender.unmount();
+
+    // 3. Page refresh with valid stored token restores session via /api/auth/me
+    window.sessionStorage.setItem(TOKEN_STORAGE_KEY, "restored-emp-jwt");
+    authService.getMe.mockResolvedValueOnce({
+      user: {
+        _id: "emp-1",
+        name: "Rahul Sharma",
+        email: "rahul@company.com",
+        role: "employee",
+        employeeId: "EMP-0001",
+      },
+    });
+    dashboardService.getEmployeeDashboard.mockResolvedValueOnce({
+      summary: { totalTasks: 0, newTasks: 0, activeTasks: 0, completedTasks: 0, failedTasks: 0 },
+    });
+    taskService.list.mockResolvedValueOnce({ tasks: [] });
+
+    const secondRender = renderApp("/employee");
+    expect(await screen.findByText(/your task workspace/i)).toBeInTheDocument();
+    expect(authService.getMe).toHaveBeenCalledTimes(1);
+    secondRender.unmount();
+
+    // 4. Expired or invalid stored token clears storage and redirects to login
+    window.sessionStorage.setItem(TOKEN_STORAGE_KEY, "expired-jwt");
+    authService.getMe.mockRejectedValueOnce({
+      response: { status: 401, data: { message: "Session expired" } },
+    });
+
+    renderApp("/admin");
+    expect(await screen.findByText(/sign in to ems pro/i)).toBeInTheDocument();
+    expect(window.sessionStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull();
   });
 });

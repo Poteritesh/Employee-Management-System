@@ -44,7 +44,7 @@ Employee-Management-System/
 
 ## Security Design
 
-- **HttpOnly Cookie Authentication**: JWTs are signed using `JWT_SECRET` and issued inside an `HttpOnly` cookie (`ems_token`) with `SameSite=Lax` in development and `SameSite=None; Secure` in cross-site production (`NODE_ENV=production`). Tokens are never stored in `localStorage`, preventing XSS token exfiltration.
+- **JWT Bearer Token Authentication (Cross-Origin Ready)**: `POST /api/auth/login` returns a signed JWT (`token`) along with the sanitized `user` object (and also sets an `HttpOnly` fallback cookie for backward compatibility). The React client stores the token in `sessionStorage` (`ems_token`)—never storing passwords—and attaches `Authorization: Bearer <token>` on all API requests via a centralized Axios request interceptor. This avoids third-party cookie blocking across separate Render subdomains (`*.onrender.com`). Note: `sessionStorage` clears automatically when the browser tab closes, though unlike `HttpOnly` cookies it remains readable by same-origin scripts if an XSS vulnerability exists, so strict CSP/Helmet headers and output escaping are maintained.
 - **CSRF Protection**: State-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) using cookie authentication require either the `X-Requested-With: XMLHttpRequest` header (sent by Axios and subject to CORS preflight) or a matching allowed `Origin`.
 - **Password Security**: Passwords are hashed using `bcryptjs` (salt rounds: 12). `password` has `select: false` and is stripped from all JSON responses.
 - **Backend RBAC**: Every protected route verifies the JWT via `authenticate` and enforces roles via `authorizeRoles`. Employees are strictly scoped to their own `assignedTo` tasks.
@@ -95,7 +95,7 @@ Employee-Management-System/
 - `GET /api/health` — Returns service availability and MongoDB connection state (`connected`/`disconnected`) without exposing secrets.
 
 ### Authentication (`/api/auth`)
-- `POST /api/auth/login` — Authenticate and set HttpOnly cookie (rate-limited).
+- `POST /api/auth/login` — Authenticate and return signed JWT `token` + sanitized `user` (rate-limited; also sets fallback cookie).
 - `POST /api/auth/logout` — Clear authentication cookie.
 - `GET /api/auth/me` — Get current authenticated user.
 - `POST /api/auth/change-password` — Change current user's password.

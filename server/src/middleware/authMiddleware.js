@@ -24,6 +24,11 @@ export function verifyCsrfForCookies(req, _res, next) {
     return next();
   }
 
+  const authHeader = req.get("Authorization");
+  if (authHeader?.startsWith("Bearer ")) {
+    return next();
+  }
+
   const hasCookieToken = Boolean(req.cookies?.[COOKIE_NAME]);
   if (!hasCookieToken) {
     return next();
@@ -49,7 +54,7 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
     : null;
   const cookieToken = req.cookies?.[COOKIE_NAME] || null;
 
-  const token = cookieToken || bearerToken;
+  const token = bearerToken || cookieToken;
 
   if (!token) {
     throw new ApiError(401, "Authentication required");
